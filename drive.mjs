@@ -87,8 +87,9 @@ const tap = async (name) => {
     if (!await until(() => page?.targets?.[name], `"${name}" on the page`)) { await shot('not-found'); return; }
     await sleep(400); // let the window finish opening
     const { targets, vv } = page;
-    const x = Math.round((targets[name][0] - vv.left) * vv.scale);
-    const y = Math.round((targets[name][1] - vv.top) * vv.scale + webTop);
+    // Safari counts an element's place from the visible area, not from the page under the keyboard.
+    const x = Math.round(targets[name][0] * vv.scale);
+    const y = Math.round(targets[name][1] * vv.scale + webTop);
     note(`tap ${name} at ${x},${y}`);
     await touchScreen('tap', '-x', x, '-y', y);
 };
