@@ -1,30 +1,30 @@
 name: iOS Safari
-on: push
+run-name: ${{ inputs.runtime }} on ${{ inputs.runner }} ${{ inputs.scenarios }}
+on:
+  workflow_dispatch:
+    inputs:
+      runner: { description: "macos-26-intel, macos-15-intel, macos-26, macos-15, xcode-27", default: macos-26-intel }
+      xcode: { default: "26.5" }
+      runtime: { default: iOS-26-5 }
+      device: { default: "iPhone 17e" }
+      scenarios: { description: "All of them when empty", default: "" }
+      video: { description: "Any text turns the recording on", default: "" }
 jobs:
   safari:
-    name: ${{ matrix.runtime }} ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # Apple silicon machines are often all taken; the Intel ones have a queue of their own
-          - { runner: macos-26-intel, xcode: "26.5", runtime: iOS-26-5, device: "iPhone 17e" }
-          - { runner: macos-15-intel, xcode: "26.3", runtime: iOS-18-5, device: "iPhone 16e" }
-          - { runner: macos-26, xcode: "26.5", runtime: iOS-26-5, device: "iPhone 17e" }
-          - { runner: macos-15, xcode: "26.3", runtime: iOS-18-5, device: "iPhone 16e" }
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
+      VIDEO: ${{ inputs.video }}
     steps:
       - uses: actions/checkout@v5
-      - run: sudo xcode-select -s /Applications/Xcode_${{ matrix.xcode }}.app
+      - run: sudo xcode-select -s /Applications/Xcode_${{ inputs.xcode }}.app
       - run: brew install cameroncooke/axe/axe && axe --version
-      - run: ./run.sh "${{ matrix.runtime }}" "${{ matrix.device }}"
+      - run: ./run.sh "${{ inputs.runtime }}" "${{ inputs.device }}" ${{ inputs.scenarios }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.runtime }} ${{ matrix.runner }}
+          name: stand
           path: /tmp/stand
           retention-days: 5
