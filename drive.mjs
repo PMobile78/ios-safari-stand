@@ -1,0 +1,215 @@
+// node drive.mjs <simulator udid> <out dir> [scenario ...]
+// Serves the page to Safari in a booted simulator, touches the screen and takes screenshots. The page
+// reports where its buttons are, so nothing here depends on the simulator's accessibility.
+import { execFile } from 'node:child_process';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { extname, join } from 'node:path';
+import { promisify } from 'node:util';
+
+const run = promisify(execFile);
+const [udid, out, ...only] = process.argv.slice(2);
+const PORT = 8080;
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+let page = null; // the latest report of the page that is being tested
+let query = ''; // reports of the tabs left behind are dropped
+let scenario = 'start';
+let step = 0;
+let webTop = 47; // where the page starts on the screen, measured by the first touch
+
+const note = (text) => {
+    console.log(`${scenario} ${text}`);
+    appendFileSync(join(out, 'steps.log'), `${Date.now() / 1000} ${scenario} ${text}\n`);
+};
+
+const types = { '.html': 'text/html', '.js': 'text/javascript' };
+createServer((req, res) => {
+    if (req.method === 'POST') {
+        let body = '';
+        req.on('data', (part) => { body += part; });
+        req.on('end', () => {
+            res.end();
+            const report = JSON.parse(body);
+            if (!query || !report.query.includes(query)) return;
+            page = { at: Date.now() / 1000, ...report };
+            appendFileSync(join(out, 'page.log'), `${JSON.stringify(page)}\n`);
+        });
+        return;
+    }
+    const path = req.url.split('?')[0];
+    const file = join('site', path === '/' ? 'index.html' : path);
+    if (path.includes('..') || !existsSync(file)) { res.writeHead(404).end(); return; }
+    res.writeHead(200, { 'content-type': types[extname(file)] || 'text/plain', 'cache-control': 'no-store' });
+    res.end(readFileSync(file));
+}).listen(PORT);
+
+const until = async (test, what, ms = 10000) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+        if (test()) return true;
+        await sleep(100);
+    }
+    note(`GAVE UP WAITING for ${what}`);
+    return false;
+};
+
+const axe = async (...args) => {
+    try {
+        await run('axe', [...args.map(String), '--udid', udid], { timeout: 30000 });
+    } catch (error) {
+        note(`axe ${args[0]} failed: ${`${error.stderr || error.message}`.trim().slice(0, 300)}`);
+    }
+};
+
+const shot = async (name) => {
+    step += 1;
+    const file = `${scenario}-${String(step).padStart(2, '0')}-${name}`;
+    note(`shot ${file}`);
+    await run('xcrun', ['simctl', 'io', udid, 'screenshot', join(out, `${file}.png`)]).catch((error) => note(`screenshot failed: ${error.message}`));
+};
+
+const drag = async (from, to, x = 195) => {
+    await axe('swipe', '--start-x', x, '--start-y', from, '--end-x', x, '--end-y', to, '--duration', 0.6, '--delta', 8);
+    await sleep(1100);
+    note(`drag ${from} -> ${to}: moves ${page.touch.moves}, cancelled ${page.touch.cancelled}, page moved ${page.vv.top}, scrollY ${page.scrollY}`);
+};
+
+const tap = async (name) => {
+    if (!await until(() => page?.targets?.[name], `"${name}" on the page`)) { await shot('not-found'); return; }
+    await sleep(400); // let the window finish opening
+    const { targets, vv } = page;
+    const x = Math.round((targets[name][0] - vv.left) * vv.scale);
+    const y = Math.round((targets[name][1] - vv.top) * vv.scale + webTop);
+    note(`tap ${name} at ${x},${y}`);
+    await axe('tap', '-x', x, '-y', y);
+};
+
+const keyboard = async () => {
+    await until(() => page.vv.height < page.clientHeight - 100, 'the keyboard', 8000);
+    await sleep(900);
+    note(`keyboard: visible ${page.vv.height} of ${page.clientHeight}, innerHeight ${page.innerHeight}, page moved ${page.vv.top}, scale ${page.vv.scale}`);
+};
+
+const open = async (name, params) => {
+    scenario = name;
+    step = 0;
+    page = null;
+    query = `t=${Date.now()}`;
+    // The first launch of Safari on a fresh simulator can swallow the address: ask again.
+    for (let i = 0; i < 3 && !page?.targets?.['Rename label']; i += 1) {
+        await run('xcrun', ['simctl', 'openurl', udid, `http://localhost:${PORT}/?${params}&${query}`]);
+        await until(() => page?.targets?.['Rename label'], 'the page', 60000);
+    }
+    if (!page) throw new Error('the page did not open');
+    await sleep(700);
+};
+
+const measureTop = async () => {
+    await open('start', 'fix=0');
+    await shot('page');
+    await axe('tap', '-x', 195, '-y', 560);
+    if (await until(() => page.touch.start, 'the first touch', 15000)) webTop = Math.round(560 - page.touch.start[1]);
+    note(`the page starts at ${webTop}; page ${page?.clientHeight}, 100vh gives ${page?.scrollHeight}`);
+    await shot('touched');
+};
+
+// The window from the ticket: the keyboard comes up by itself, then the page is dragged both ways.
+const labelWindow = (params, openWindow) => async () => {
+    await openWindow();
+    await keyboard();
+    await shot('keyboard');
+    await drag(330, 80);
+    await shot('dragged-up');
+    await drag(360, 100);
+    await shot('dragged-up-again');
+    await drag(150, 380);
+    await shot('dragged-down');
+    await tap('title');
+    await sleep(1500);
+    await shot('keyboard-hidden');
+    await tap(scenario.endsWith('create') ? 'label_name' : 'rename_label_name');
+    await keyboard();
+    await shot('field-tapped');
+    await drag(360, 100);
+    await shot('field-tapped-dragged-up');
+    await tap('Cancel');
+    await sleep(1500);
+    await shot('closed');
+};
+
+const rename = () => tap('Rename label');
+const create = async () => { await tap('menu'); await sleep(600); await tap('Create label'); };
+
+const form = async () => {
+    await tap('Open form');
+    await sleep(500);
+    await tap('field_8');
+    await keyboard();
+    await shot('low-field');
+    await tap('field_7');
+    await sleep(1300);
+    await shot('field-above');
+    for (let i = 0; i < 3; i += 1) await drag(330, 180);
+    await shot('scrolled-to-the-end');
+    await drag(330, 180);
+    await shot('dragged-at-the-end');
+};
+
+const drawer = async () => {
+    await tap('menu');
+    await sleep(600);
+    await tap('search_labels');
+    await keyboard();
+    await shot('keyboard');
+    for (let i = 0; i < 4; i += 1) await drag(380, 160, 120);
+    await shot('scrolled');
+    await drag(380, 160, 350);
+    await shot('dragged-beside');
+};
+
+const tall = async () => {
+    await tap('Open tall');
+    await sleep(500);
+    await tap('tall_5');
+    await keyboard();
+    await shot('keyboard');
+    await drag(300, 140);
+    await shot('scrolled');
+};
+
+const full = async () => {
+    await tap('Open full');
+    await sleep(500);
+    await tap('full_search');
+    await keyboard();
+    await shot('keyboard');
+    await drag(380, 160);
+    await shot('scrolled');
+};
+
+const scenarios = {
+    'before-rename': ['fix=0', labelWindow('fix=0', rename)],
+    'after-rename': ['fix=1', labelWindow('fix=1', rename)],
+    'before-create': ['fix=0', labelWindow('fix=0', create)],
+    'after-create': ['fix=1', labelWindow('fix=1', create)],
+    'before-form': ['fix=0', form],
+    'after-form': ['fix=1', form],
+    'nofocus-form': ['fix=1&focus=0', form],
+    'after-drawer': ['fix=1', drawer],
+    'after-tall': ['fix=1', tall],
+    'after-full': ['fix=1', full],
+};
+
+await measureTop();
+for (const name of only.length ? only : Object.keys(scenarios)) {
+    const [params, play] = scenarios[name];
+    try {
+        await open(name, params);
+        await play();
+    } catch (error) {
+        note(`FAILED: ${error.stack}`);
+        await shot('failed');
+    }
+}
+process.exit(0);
