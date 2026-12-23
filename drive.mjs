@@ -1,7 +1,7 @@
 // node drive.mjs <simulator udid> <out dir> [scenario ...]
 // Serves the page to Safari in a booted simulator, touches the screen and takes screenshots. The page
 // reports where its buttons are, so nothing here depends on the simulator's accessibility.
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
@@ -54,12 +54,20 @@ const until = async (test, what, ms = 10000) => {
     return false;
 };
 
-const axe = async (...args) => {
-    try {
-        await run('axe', [...args.map(String), '--udid', udid], { timeout: 30000 });
-    } catch (error) {
-        note(`axe ${args[0]} failed: ${`${error.stderr || error.message}`.trim().slice(0, 300)}`);
+// On a slow machine axe often gives up before it has sent anything, and says so: then it is safe to repeat.
+// A touch counts once the page has seen it.
+const touchScreen = async (...args) => {
+    const seen = page?.touch.count ?? 0;
+    for (let i = 1; i <= 12; i += 1) {
+        let refused = '';
+        await run('axe', [...args.map(String), '--udid', udid], { timeout: 40000 })
+            .catch((error) => { refused = `${error.stderr || error.message}`.trim().split('\n')[0]; });
+        for (let wait = 0; wait < 15 && (page?.touch.count ?? 0) === seen; wait += 1) await sleep(100);
+        if ((page?.touch.count ?? 0) > seen) { if (i > 1) note(`touched on attempt ${i}`); return; }
+        if (refused && !refused.includes('No input was sent')) note(`axe ${args[0]}: ${refused.slice(0, 200)}`);
+        await sleep(500);
     }
+    note(`NO TOUCH reached the page: ${args.join(' ')}`);
 };
 
 const shot = async (name) => {
@@ -70,7 +78,7 @@ const shot = async (name) => {
 };
 
 const drag = async (from, to, x = 195) => {
-    await axe('swipe', '--start-x', x, '--start-y', from, '--end-x', x, '--end-y', to, '--duration', 0.6, '--delta', 8);
+    await touchScreen('swipe', '--start-x', x, '--start-y', from, '--end-x', x, '--end-y', to, '--duration', 0.6, '--delta', 8);
     await sleep(1100);
     note(`drag ${from} -> ${to}: moves ${page.touch.moves}, cancelled ${page.touch.cancelled}, page moved ${page.vv.top}, scrollY ${page.scrollY}`);
 };
@@ -82,7 +90,7 @@ const tap = async (name) => {
     const x = Math.round((targets[name][0] - vv.left) * vv.scale);
     const y = Math.round((targets[name][1] - vv.top) * vv.scale + webTop);
     note(`tap ${name} at ${x},${y}`);
-    await axe('tap', '-x', x, '-y', y);
+    await touchScreen('tap', '-x', x, '-y', y);
 };
 
 const keyboard = async () => {
@@ -109,7 +117,7 @@ const open = async (name, params) => {
 const measureTop = async () => {
     await open('start', 'fix=0');
     await shot('page');
-    await axe('tap', '-x', 195, '-y', 560);
+    await touchScreen('tap', '-x', 195, '-y', 560);
     if (await until(() => page.touch.start, 'the first touch', 15000)) webTop = Math.round(560 - page.touch.start[1]);
     note(`the page starts at ${webTop}; page ${page?.clientHeight}, 100vh gives ${page?.scrollHeight}`);
     await shot('touched');
@@ -189,19 +197,21 @@ const full = async () => {
     await shot('scrolled');
 };
 
+// The ones that matter most come first.
 const scenarios = {
     'before-rename': ['fix=0', labelWindow('fix=0', rename)],
     'after-rename': ['fix=1', labelWindow('fix=1', rename)],
-    'before-create': ['fix=0', labelWindow('fix=0', create)],
     'after-create': ['fix=1', labelWindow('fix=1', create)],
-    'before-form': ['fix=0', form],
     'after-form': ['fix=1', form],
-    'nofocus-form': ['fix=1&focus=0', form],
     'after-drawer': ['fix=1', drawer],
+    'nofocus-form': ['fix=1&focus=0', form],
+    'before-form': ['fix=0', form],
     'after-tall': ['fix=1', tall],
     'after-full': ['fix=1', full],
 };
 
+// While it waits for a command, axe keeps its connection to the simulator open for the calls above.
+spawn('axe', ['serve', '--udid', udid], { stdio: ['pipe', 'ignore', 'ignore'] }).on('error', () => {});
 await measureTop();
 for (const name of only.length ? only : Object.keys(scenarios)) {
     const [params, play] = scenarios[name];

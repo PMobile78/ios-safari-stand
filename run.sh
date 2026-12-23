@@ -15,7 +15,8 @@ for i in 1 2 3 4 5; do xcrun simctl launch "$UDID" com.apple.mobilesafari && bre
 # No "slide to type" lesson over the keyboard
 xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
 
-xcrun simctl io "$UDID" recordVideo --codec h264 --force "$OUT/run.mp4" & VIDEO=$!
-node drive.mjs "$UDID" "$OUT" "$@"
-kill -INT $VIDEO; wait $VIDEO
+# Recording slows the simulator down: only on request
+if [ -n "${VIDEO:-}" ]; then xcrun simctl io "$UDID" recordVideo --codec h264 --force "$OUT/run.mp4" & RECORDER=$!; fi
+AXE_HID_STABILIZATION_MS=200 node drive.mjs "$UDID" "$OUT" "$@"
+if [ -n "${RECORDER:-}" ]; then kill -INT $RECORDER; wait $RECORDER; fi
 date +"%T done"; ls "$OUT"
