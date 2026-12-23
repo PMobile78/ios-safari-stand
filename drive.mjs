@@ -70,6 +70,18 @@ const touchScreen = async (...args) => {
     note(`NO TOUCH reached the page: ${args.join(' ')}`);
 };
 
+// The keyboard and the bar above it belong to iOS, the page does not see those touches: wait for their effect.
+const tapKey = async (x, y, effect) => {
+    for (let i = 0; i < 12; i += 1) {
+        await run('axe', ['tap', '-x', `${x}`, '-y', `${y}`, '--udid', udid], { timeout: 40000 }).catch(() => {});
+        for (let wait = 0; wait < 12 && !effect(); wait += 1) await sleep(100);
+        if (effect()) return true;
+        await sleep(400);
+    }
+    note(`no effect from the key at ${x},${y}`);
+    return false;
+};
+
 const shot = async (name) => {
     step += 1;
     const file = `${scenario}-${String(step).padStart(2, '0')}-${name}`;
@@ -135,6 +147,8 @@ const labelWindow = (params, openWindow) => async () => {
     await shot('dragged-up-again');
     await drag(150, 380);
     await shot('dragged-down');
+    await typeText();
+    await shot('typed');
     await tap('title');
     await sleep(1500);
     await shot('keyboard-hidden');
@@ -148,18 +162,39 @@ const labelWindow = (params, openWindow) => async () => {
     await shot('closed');
 };
 
+// Q, W, E on the keyboard: Safari moves the page to the caret as one types.
+const typeText = async () => {
+    for (const x of [24, 64, 103]) {
+        const before = page.value;
+        await tapKey(x, 583, () => page.value !== before);
+    }
+    await sleep(600);
+    note(`typed "${page.value}": page moved ${page.vv.top}, scrollY ${page.scrollY}`);
+};
+
+// The arrow to the next field in the bar above the keyboard.
+const nextField = async () => {
+    const before = page.focus;
+    await tapKey(...(process.env.RUNTIME?.includes('iOS-18') ? [67, 488] : [94, 476]), () => page.focus !== before);
+    await sleep(900);
+    note(`next field ${before} -> ${page.focus} at ${JSON.stringify(page.field)}: page moved ${page.vv.top}, scrollY ${page.scrollY}`);
+};
+
 const rename = () => tap('Rename label');
 const create = async () => { await tap('menu'); await sleep(600); await tap('Create label'); };
 
 const form = async () => {
     await tap('Open form');
-    await sleep(500);
+    await sleep(900);
+    await shot('open');
     await tap('field_8');
     await keyboard();
     await shot('low-field');
     await tap('field_7');
     await sleep(1300);
     await shot('field-above');
+    for (let i = 0; i < 3; i += 1) await nextField();
+    await shot('next-fields');
     for (let i = 0; i < 3; i += 1) await drag(330, 180);
     await shot('scrolled-to-the-end');
     await drag(330, 180);
@@ -207,6 +242,7 @@ const scenarios = {
     'after-drawer': ['fix=1', drawer],
     'nofocus-form': ['fix=1&focus=0', form],
     'before-form': ['fix=0', form],
+    'dim-rename': ['fix=1&dim=1', labelWindow('fix=1&dim=1', rename)],
     'after-tall': ['fix=1', tall],
     'after-full': ['fix=1', full],
 };

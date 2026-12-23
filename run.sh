@@ -17,6 +17,6 @@ xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShow
 
 # Recording slows the simulator down: only on request
 if [ -n "${VIDEO:-}" ]; then xcrun simctl io "$UDID" recordVideo --codec h264 --force "$OUT/run.mp4" & RECORDER=$!; fi
-AXE_HID_STABILIZATION_MS=200 node drive.mjs "$UDID" "$OUT" "$@"
+RUNTIME="$RUNTIME" AXE_HID_STABILIZATION_MS=200 node drive.mjs "$UDID" "$OUT" "$@"
 if [ -n "${RECORDER:-}" ]; then kill -INT $RECORDER; wait $RECORDER; fi
 date +"%T done"; ls "$OUT"
