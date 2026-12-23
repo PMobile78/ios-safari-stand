@@ -2,11 +2,14 @@ name: iOS Safari
 on: push
 jobs:
   safari:
-    name: ${{ matrix.runtime }}
+    name: ${{ matrix.runtime }} ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
+          # Apple silicon machines are often all taken; the Intel ones have a queue of their own
+          - { runner: macos-26-intel, xcode: "26.5", runtime: iOS-26-5, device: "iPhone 17e" }
+          - { runner: macos-15-intel, xcode: "26.3", runtime: iOS-18-5, device: "iPhone 16e" }
           - { runner: macos-26, xcode: "26.5", runtime: iOS-26-5, device: "iPhone 17e" }
           - { runner: macos-15, xcode: "26.3", runtime: iOS-18-5, device: "iPhone 16e" }
     runs-on: ${{ matrix.runner }}
@@ -22,6 +25,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.runtime }}
+          name: ${{ matrix.runtime }} ${{ matrix.runner }}
           path: /tmp/stand
           retention-days: 5
