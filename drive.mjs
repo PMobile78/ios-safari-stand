@@ -2,7 +2,7 @@
 // Serves the page to Safari in a booted simulator, touches the screen and takes screenshots. The page
 // reports where its buttons are, so nothing here depends on the simulator's accessibility.
 import { execFile, spawn } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -64,7 +64,10 @@ const touchScreen = async (...args) => {
             .catch((error) => { refused = `${error.stderr || error.message}`.trim().split('\n')[0]; });
         for (let wait = 0; wait < 15 && (page?.touch.count ?? 0) === seen; wait += 1) await sleep(100);
         if ((page?.touch.count ?? 0) > seen) { if (i > 1) note(`touched on attempt ${i}`); return; }
-        if (refused && !refused.includes('No input was sent')) note(`axe ${args[0]}: ${refused.slice(0, 200)}`);
+        // After a gesture it could not finish, axe sends nothing more until its record of that is deleted.
+        const record = refused.match(/then delete (\/\S+?)[.,;]?(?:\s|$)/)?.[1];
+        if (record) { rmSync(record, { force: true }); note('axe was locked after an unfinished gesture: unlocked'); }
+        else if (refused && !refused.includes('No input was sent')) note(`axe ${args[0]}: ${refused.slice(0, 200)}`);
         await sleep(500);
     }
     note(`NO TOUCH reached the page: ${args.join(' ')}`);
