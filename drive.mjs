@@ -32,8 +32,8 @@ createServer((req, res) => {
             res.end();
             const report = JSON.parse(body);
             if (!query || !report.query.includes(query)) return;
-            page = { at: Date.now() / 1000, ...report };
-            appendFileSync(join(out, 'page.log'), `${JSON.stringify(page)}\n`);
+            appendFileSync(join(out, 'page.log'), `${JSON.stringify(report)}\n`);
+            if (!page || report.at >= page.at) page = report;
         });
         return;
     }
