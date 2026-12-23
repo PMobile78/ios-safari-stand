@@ -2,24 +2,30 @@ name: iOS Safari
 on: push
 jobs:
   safari:
+    name: ${{ matrix.ios.runtime }} ${{ matrix.part.name }}
     strategy:
       fail-fast: false
       matrix:
-        include:
+        ios:
           - { runner: macos-26, xcode: "26.5", runtime: iOS-26-5, device: "iPhone 17e" }
-    runs-on: ${{ matrix.runner }}
+          - { runner: macos-15, xcode: "16.4", runtime: iOS-18-5, device: "iPhone 16e" }
+          - { runner: xcode-27, xcode: "27.2", runtime: iOS-27-2, device: "iPhone 17e" }
+        part:
+          - { name: window, tests: "RenameBefore RenameAfter CreateAfter" }
+          - { name: rest, tests: "FormBefore FormAfter FormWithoutFocus Drawer Tall Full" }
+    runs-on: ${{ matrix.ios.runner }}
     timeout-minutes: 20
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
     steps:
       - uses: actions/checkout@v5
-      - run: sudo xcode-select -s /Applications/Xcode_${{ matrix.xcode }}.app
+      - run: sudo xcode-select -s /Applications/Xcode_${{ matrix.ios.xcode }}.app
       - run: brew install xcodegen
-      - run: ./run.sh "${{ matrix.runtime }}" "${{ matrix.device }}"
+      - run: ./run.sh "${{ matrix.ios.runtime }}" "${{ matrix.ios.device }}" "${{ matrix.part.tests }}"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.runtime }}
+          name: ${{ matrix.ios.runtime }}-${{ matrix.part.name }}
           path: /tmp/stand
           retention-days: 3

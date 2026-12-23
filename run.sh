@@ -1,8 +1,10 @@
 #!/bin/bash
-# run.sh <runtime, e.g. iOS-26-5> <device, e.g. "iPhone 17e">: everything lands in /tmp/stand
+# run.sh <runtime, e.g. iOS-26-5> <device, e.g. "iPhone 17e"> <tests, e.g. "RenameBefore RenameAfter">
+# Everything lands in /tmp/stand
 set -uo pipefail
 RUNTIME="com.apple.CoreSimulator.SimRuntime.$1"
 DEVICE="$2"
+ONLY=(); for name in $3; do ONLY+=("-only-testing:UITests/KeyboardTests/test$name"); done
 OUT=/tmp/stand
 rm -rf "$OUT" && mkdir -p "$OUT"
 
@@ -27,7 +29,7 @@ wait $BUILD || { grep -E "error:|BUILD FAILED" "$OUT/build.log"; exit 1; }
 xcrun simctl io "$UDID" screenshot "$OUT/00-warmup.png"
 
 xcrun simctl io "$UDID" recordVideo --codec h264 --force "$OUT/run.mp4" & VIDEO=$!
-xcodebuild test-without-building -project Stand.xcodeproj -scheme Stand -destination "id=$UDID" -derivedDataPath dd > "$OUT/test.log" 2>&1
+xcodebuild test-without-building -project Stand.xcodeproj -scheme Stand -destination "id=$UDID" -derivedDataPath dd "${ONLY[@]}" > "$OUT/test.log" 2>&1
 STATUS=$?
 kill -INT $VIDEO; wait $VIDEO
 kill $SERVER

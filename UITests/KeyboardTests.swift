@@ -130,35 +130,65 @@ final class KeyboardTests: XCTestCase {
         shot("keyboard-hidden")
     }
 
-    func testAll() {
-        continueAfterFailure = true
+    // MARK: Tests, one per part of the run
 
-        labelWindow("before-rename", "fix=0") { tap(button("Rename label"), "Rename label") }
-        labelWindow("after-rename", "fix=1") { tap(button("Rename label"), "Rename label") }
-        labelWindow("after-create", "fix=1") {
-            tap(button("menu"), "menu")
-            pause(0.8)
-            tap(button("Create label"), "Create label")
-        }
+    private func openRename() { tap(button("Rename label"), "Rename label") }
 
-        form("before-form", "fix=0")
-        form("after-form", "fix=1")
-        form("nofocus-form", "fix=1&focus=0")
-
-        start("after-drawer", "fix=1")
+    private func openMenu() {
         tap(button("menu"), "menu")
         pause(0.8)
+    }
+
+    func testRenameBefore() {
+        continueAfterFailure = true
+        labelWindow("before-rename", "fix=0", open: openRename)
+    }
+
+    func testRenameAfter() {
+        continueAfterFailure = true
+        labelWindow("after-rename", "fix=1", open: openRename)
+    }
+
+    func testCreateBefore() {
+        continueAfterFailure = true
+        labelWindow("before-create", "fix=0") { openMenu(); tap(button("Create label"), "Create label") }
+    }
+
+    func testCreateAfter() {
+        continueAfterFailure = true
+        labelWindow("after-create", "fix=1") { openMenu(); tap(button("Create label"), "Create label") }
+    }
+
+    func testFormBefore() {
+        continueAfterFailure = true
+        form("before-form", "fix=0")
+    }
+
+    func testFormAfter() {
+        continueAfterFailure = true
+        form("after-form", "fix=1")
+    }
+
+    func testFormWithoutFocus() {
+        continueAfterFailure = true
+        form("nofocus-form", "fix=1&focus=0")
+    }
+
+    func testDrawer() {
+        continueAfterFailure = true
+        start("after-drawer", "fix=1")
+        openMenu()
         tap(field("Search labels"), "Search labels")
         waitForKeyboard()
         shot("keyboard")
-        drag(x: 120, from: 380, to: 150)
-        drag(x: 120, from: 380, to: 150)
-        drag(x: 120, from: 380, to: 150)
-        drag(x: 120, from: 380, to: 150)
+        for _ in 1...4 { drag(x: 120, from: 380, to: 150) }
         shot("scrolled")
         drag(x: 350, from: 380, to: 150)
         shot("dragged-beside")
+    }
 
+    func testTall() {
+        continueAfterFailure = true
         start("after-tall", "fix=1")
         tap(button("Open tall"), "Open tall")
         pause(0.8)
@@ -167,7 +197,10 @@ final class KeyboardTests: XCTestCase {
         shot("keyboard")
         drag(from: 300, to: 120)
         shot("scrolled")
+    }
 
+    func testFull() {
+        continueAfterFailure = true
         start("after-full", "fix=1")
         tap(button("Open full"), "Open full")
         pause(0.8)
