@@ -236,6 +236,16 @@ const full = async () => {
     await shot('scrolled');
 };
 
+const sheet = async () => {
+    await tap('Open sheet');
+    await keyboard();
+    await shot('keyboard');
+    await drag(330, 80);
+    await shot('dragged-up');
+    await drag(150, 380);
+    await shot('dragged-down');
+};
+
 // A long press on the text and a drag: this is how the caret is put inside a word on an iPhone.
 const caret = async () => {
     await rename();
@@ -283,6 +293,8 @@ const scenarios = {
     'dim-rename': ['fix=1&dim=1', labelWindow('fix=1&dim=1', rename)],
     'after-tall': ['fix=1', tall],
     'after-full': ['fix=1', full],
+    'before-sheet': ['fix=0', sheet],
+    'after-sheet': ['fix=1', sheet],
 };
 
 // While it waits for a command, axe keeps its connection to the simulator open for the calls above.
