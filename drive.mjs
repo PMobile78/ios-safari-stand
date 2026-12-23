@@ -253,8 +253,24 @@ const caret = async () => {
     }
 };
 
+// The keyboard is closed with the tick in its bar, then a field at the bottom of the form is touched.
+const tick = async () => {
+    await tap('Open form');
+    await sleep(900);
+    await tap('field_3');
+    await keyboard();
+    await tapKey(...(process.env.RUNTIME?.includes('iOS-18') ? [347, 486] : [343, 476]), () => page.vv.height > page.clientHeight - 50);
+    await sleep(1500);
+    note(`closed with the tick: focus ${page.focus}, page moved ${page.vv.top}, scrollY ${page.scrollY}`);
+    await tap('field_8');
+    await keyboard();
+    note(`the low field after that: focus ${page.focus} at ${JSON.stringify(page.field)}, page moved ${page.vv.top}, scrollY ${page.scrollY}`);
+    await shot('low-field-after-the-tick');
+};
+
 // The ones that matter most come first.
 const scenarios = {
+    'after-tick': ['fix=1', tick],
     'before-caret': ['fix=0', caret],
     'after-caret': ['fix=1', caret],
     'before-rename': ['fix=0', labelWindow('fix=0', rename)],
