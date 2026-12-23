@@ -11,6 +11,7 @@ defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
 defaults write com.apple.iphonesimulator DevicePreferences -dict-add "$UDID" '<dict><key>ConnectHardwareKeyboard</key><false/></dict>'
 
 date +"%T boot"; xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b > /dev/null; date +"%T booted"
+for i in 1 2 3 4 5; do xcrun simctl launch "$UDID" com.apple.mobilesafari && break; sleep 10; done; sleep 10; date +"%T Safari is up"
 # No "slide to type" lesson over the keyboard
 xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
 

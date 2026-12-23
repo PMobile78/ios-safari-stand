@@ -96,10 +96,11 @@ const open = async (name, params) => {
     step = 0;
     page = null;
     query = `t=${Date.now()}`;
-    // The first launch of Safari on a fresh simulator can swallow the address: ask again.
-    for (let i = 0; i < 3 && !page?.targets?.['Rename label']; i += 1) {
-        await run('xcrun', ['simctl', 'openurl', udid, `http://localhost:${PORT}/?${params}&${query}`]);
-        await until(() => page?.targets?.['Rename label'], 'the page', 60000);
+    // A simulator that has just booted answers slowly, and its first Safari can swallow the address.
+    for (let i = 0; i < 5 && !page?.targets?.['Rename label']; i += 1) {
+        await run('xcrun', ['simctl', 'openurl', udid, `http://localhost:${PORT}/?${params}&${query}`])
+            .catch((error) => note(`openurl: ${`${error.stderr || error.message}`.trim().split('\n').at(-1)}`));
+        await until(() => page?.targets?.['Rename label'], 'the page', 45000);
     }
     if (!page) throw new Error('the page did not open');
     await sleep(700);
