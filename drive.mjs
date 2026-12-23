@@ -236,8 +236,27 @@ const full = async () => {
     await shot('scrolled');
 };
 
+// A long press on the text and a drag: this is how the caret is put inside a word on an iPhone.
+const caret = async () => {
+    await rename();
+    await keyboard();
+    await typeText();
+    await tapKey(195, 640, () => page.value.endsWith(' ')); // the space ends the word, so nothing is corrected later
+    note(`typed "${page.value}", caret ${page.caret}`);
+    const y = Math.round((page.field.top + page.field.bottom) / 2 + webTop);
+    const left = Math.round(page.fieldLeft);
+    for (const [name, from, to] of [['to the start', left + 42, left + 4], ['to the end', left + 14, left + 90]]) {
+        await touchScreen('drag', '--start-x', from, '--start-y', y, '--end-x', to, '--end-y', y, '--hold', 0.9, '--duration', 0.8);
+        await sleep(900);
+        note(`caret dragged ${name}: ${page.caret} in "${page.value}", moves ${page.touch.moves}, cancelled ${page.touch.cancelled}, page moved ${page.vv.top}`);
+        await shot(`caret-${name.replaceAll(' ', '-')}`);
+    }
+};
+
 // The ones that matter most come first.
 const scenarios = {
+    'before-caret': ['fix=0', caret],
+    'after-caret': ['fix=1', caret],
     'before-rename': ['fix=0', labelWindow('fix=0', rename)],
     'after-rename': ['fix=1', labelWindow('fix=1', rename)],
     'after-create': ['fix=1', labelWindow('fix=1', create)],
