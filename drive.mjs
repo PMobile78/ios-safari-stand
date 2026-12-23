@@ -186,6 +186,20 @@ const nextField = async () => {
 const rename = () => tap('Rename label');
 const create = async () => { await tap('menu'); await sleep(600); await tap('Create label'); };
 
+// The finger is quicker than the keyboard: it swipes from the moment the field has focus.
+const quick = async () => {
+    await rename();
+    await until(() => page.focus === 'rename_label_name', 'the field in focus', 60000);
+    for (let i = 0; i < 3; i += 1) await drag(360, 100);
+    await shot('dragged-at-once');
+    await keyboard();
+    await shot('keyboard');
+    await tap('Cancel');
+    await sleep(1500);
+    note(`closed: page moved ${page.vv.top}, scrollY ${page.scrollY}`);
+    await shot('closed');
+};
+
 const form = async () => {
     await tap('Open form');
     await sleep(900);
@@ -285,6 +299,8 @@ const scenarios = {
     'after-caret': ['fix=1', caret],
     'before-rename': ['fix=0', labelWindow('fix=0', rename)],
     'after-rename': ['fix=1', labelWindow('fix=1', rename)],
+    'before-quick': ['fix=0', quick],
+    'after-quick': ['fix=1', quick],
     'after-create': ['fix=1', labelWindow('fix=1', create)],
     'after-form': ['fix=1', form],
     'after-drawer': ['fix=1', drawer],
