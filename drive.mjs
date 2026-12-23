@@ -301,6 +301,7 @@ const scenarios = {
     'after-rename': ['fix=1', labelWindow('fix=1', rename)],
     'before-quick': ['fix=0', quick],
     'after-quick': ['fix=1', quick],
+    'before-create': ['fix=0', labelWindow('fix=0', create)],
     'after-create': ['fix=1', labelWindow('fix=1', create)],
     'after-form': ['fix=1', form],
     'after-drawer': ['fix=1', drawer],
