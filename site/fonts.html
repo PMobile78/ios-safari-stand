@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fonts</title>
+<link rel="stylesheet" href="./fonts/old.css">
+<link rel="stylesheet" href="./fonts/new.css">
+<style>
+body { margin: 0; padding: 6px 12px; color: #202124; background: #fff; }
+h1 { margin: 8px 0 2px; font: 600 12px/16px -apple-system, sans-serif; color: #5f6368; }
+.row { display: flex; align-items: baseline; white-space: nowrap; overflow: hidden; }
+.tag { flex: none; width: 58px; font: 10px/22px ui-monospace, Menlo, monospace; color: #80868b; }
+.old { font-family: 'OS Old', serif; }
+.new { font-family: 'OS New', serif; }
+.text { font-size: 17px; line-height: 22px; }
+pre { margin: 8px 0 0; font: 10px/13px ui-monospace, Menlo, monospace; white-space: pre-wrap; }
+.ui { display: flex; align-items: center; gap: 12px; height: 44px; }
+.title { font-size: 20px; font-weight: 600; }
+.button { padding: 6px 16px; border-radius: 4px; background: #3b7ded; color: #fff; font-size: 14px; font-weight: 500; line-height: 1.75; text-transform: uppercase; }
+.label { font-size: 14px; font-weight: 600; }
+.count { font-size: 13px; font-weight: 400; color: #707070; }
+</style>
+</head>
+<body>
+<div id="view"></div>
+<pre id="numbers">measuring…</pre>
+<script>
+// Old: the 400-only files. New: the variable files, declared as `font-weight: 400 700`.
+// Shows both side by side and reports the width and the line height of the same text at every weight.
+var SAMPLES = {
+    latin: 'Hamburgefonstiv 0123456789',
+    latinext: '\u0104\u0118\u0141\u0143\u015a\u0179\u017b \u0105\u0119\u0142\u0144\u015b\u017a',
+    cyr: '\u0428\u0438\u0440\u043e\u043a\u0430\u044f \u044d\u043b\u0435\u043a\u0442\u0440\u0438\u0444\u0438\u043a\u0430\u0446\u0438\u044f',
+};
+var FAMILIES = { old: 'OS Old', new: 'OS New' };
+var WEIGHTS = [300, 400, 500, 600, 700, 800];
+var view = new URLSearchParams(location.search).get('view') || 'latin';
+var el = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+var root = document.getElementById('view');
+
+if (view === 'ui') {
+    ['old', 'new'].forEach(function (kind) {
+        root.appendChild(el('h1', '', kind));
+        var a = el('div', 'ui ' + kind);
+        a.appendChild(el('span', 'title', 'All contacts'));
+        a.appendChild(el('span', 'button', 'Share label'));
+        root.appendChild(a);
+        var b = el('div', 'ui ' + kind);
+        b.appendChild(el('span', 'label', 'Structural Engineering 045'));
+        b.appendChild(el('span', 'count', '256 contacts'));
+        root.appendChild(b);
+        var c = el('div', 'ui ' + kind);
+        var bold = el('span', 'label', 'Bold 700 text'); bold.style.fontWeight = 700;
+        var italic = el('span', 'count', 'Italic 400 text'); italic.style.fontStyle = 'italic';
+        c.appendChild(bold); c.appendChild(italic);
+        root.appendChild(c);
+    });
+} else {
+    [400, 500, 600, 700].forEach(function (weight) {
+        ['old', 'new'].forEach(function (kind) {
+            var row = el('div', 'row');
+            row.appendChild(el('span', 'tag', kind + ' ' + weight));
+            var text = el('span', 'text ' + kind, SAMPLES[view]);
+            text.style.fontWeight = weight;
+            row.appendChild(text);
+            root.appendChild(row);
+        });
+    });
+}
+
+var measure = function (family, weight, text, style) {
+    var span = el('span', '', text);
+    span.style.cssText = 'position:absolute;left:-99999px;top:0;white-space:nowrap;display:inline-block;line-height:normal;font:' + (style || 'normal') + ' ' + weight + " 100px '" + family + "', serif";
+    document.body.appendChild(span);
+    var box = span.getBoundingClientRect();
+    span.remove();
+    return [Math.round(box.width * 10) / 10, Math.round(box.height * 10) / 10];
+};
+
+(async function () {
+    var loads = [];
+    Object.keys(FAMILIES).forEach(function (kind) {
+        Object.keys(SAMPLES).forEach(function (name) {
+            WEIGHTS.forEach(function (weight) { loads.push(document.fonts.load(weight + " 100px '" + FAMILIES[kind] + "'", SAMPLES[name])); });
+        });
+    });
+    await Promise.all(loads).catch(function () {});
+    await document.fonts.ready;
+    var m = {};
+    var lines = [];
+    Object.keys(SAMPLES).forEach(function (name) {
+        m[name] = {};
+        Object.keys(FAMILIES).forEach(function (kind) {
+            m[name][kind] = WEIGHTS.map(function (weight) { return measure(FAMILIES[kind], weight, SAMPLES[name]); });
+            lines.push(name + ' ' + kind + ': ' + m[name][kind].map(function (v, i) { return WEIGHTS[i] + '=' + v[0]; }).join(' ') + ' h=' + m[name][kind][1][1]);
+        });
+    });
+    m.italic = { old: measure(FAMILIES.old, 400, SAMPLES.latin, 'italic'), new: measure(FAMILIES.new, 400, SAMPLES.latin, 'italic') };
+    m.fallback = measure('No Such Font', 400, SAMPLES.latin);
+    var faces = [];
+    document.fonts.forEach(function (face) { faces.push(face.family.replace(/"/g, '') + ' ' + face.weight + ' ' + face.status + ' ' + face.unicodeRange.slice(0, 10)); });
+    document.getElementById('numbers').textContent = lines.join('\n');
+    var report = { query: location.search, at: Date.now(), view: view, ua: navigator.userAgent, width: innerWidth, m: m, faces: faces };
+    window.__report = report;
+    fetch('/', { method: 'POST', body: JSON.stringify(report) }).catch(function () {});
+})();
+</script>
+</body>
+</html>

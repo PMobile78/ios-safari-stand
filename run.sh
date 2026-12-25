@@ -17,6 +17,7 @@ xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShow
 
 # Recording slows the simulator down: only on request
 if [ -n "${VIDEO:-}" ]; then xcrun simctl io "$UDID" recordVideo --codec h264 --force "$OUT/run.mp4" & RECORDER=$!; fi
-RUNTIME="$RUNTIME" AXE_HID_STABILIZATION_MS=200 node drive.mjs "$UDID" "$OUT" "$@"
+# "fonts" as the only scenario: the font page, which needs no touches
+if [ "${1:-}" = "fonts" ]; then node fonts.mjs "$UDID" "$OUT"; else RUNTIME="$RUNTIME" AXE_HID_STABILIZATION_MS=200 node drive.mjs "$UDID" "$OUT" "$@"; fi
 if [ -n "${RECORDER:-}" ]; then kill -INT $RECORDER; wait $RECORDER; fi
 date +"%T done"; ls "$OUT"
